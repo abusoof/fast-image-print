@@ -29,8 +29,11 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn with(name: &str, files: &[&str]) -> Folder {
-        let folder = Folder(std::env::temp_dir().join(format!("fip files {} {name}", std::process::id())));
-        std::fs::create_dir_all(&folder.0).unwrap();
+        let folder = std::env::temp_dir().join(format!("fip files {} {name}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        // Windows answers with long paths, also where the temporary folder is known by a short one.
+        let folder = std::fs::canonicalize(folder).unwrap();
+        let folder = Folder(folder.to_str().unwrap().trim_start_matches(r"\\?\").into());
         files.iter().for_each(|file| std::fs::write(folder.0.join(file), b"-").unwrap());
         folder
     }
@@ -76,6 +79,16 @@ fn field(dialog: HWND) -> Option<HWND> {
     (!found.1.is_invalid()).then_some(found.1)
 }
 
+fn text(field: HWND) -> String {
+    let mut text = [0u16; 600];
+    let length = unsafe { SendMessageW(field, WM_GETTEXT, Some(WPARAM(text.len())), Some(LPARAM(text.as_mut_ptr() as isize))) };
+    String::from_utf16_lossy(&text[..length.0 as usize])
+}
+
+/// How long a name must stay before the button is pressed. A slow window writes its suggestion over
+/// what was typed too early.
+const SETTLED: Duration = Duration::from_millis(700);
+
 unsafe extern "system" fn owner(window: HWND, message: u32, a: WPARAM, b: LPARAM) -> LRESULT {
     unsafe { DefWindowProcW(window, message, a, b) }
 }
@@ -105,6 +118,7 @@ unsafe fn work<R: Send + 'static>(folder: PathBuf, typed: Option<String>, choose
             choose(owner)
         });
         let (start, mut before, mut pressed) = (Instant::now(), None, None::<Instant>);
+        let mut written = start;
         while !choosing.is_finished() {
             assert!(start.elapsed() < Duration::from_secs(15), "the window is still open, or never came: {:?}", dialog(desktop));
             let mut message = MSG::default();
@@ -116,18 +130,20 @@ unsafe fn work<R: Send + 'static>(folder: PathBuf, typed: Option<String>, choose
                 && pressed.is_none_or(|p| p.elapsed() > Duration::from_secs(1))
             {
                 assert!(!IsWindowEnabled(window).as_bool(), "the window of the program waits meanwhile");
-                if before.is_none() {
-                    let mut text = [0u16; 300];
-                    let length = SendMessageW(field, WM_GETTEXT, Some(WPARAM(text.len())), Some(LPARAM(text.as_mut_ptr() as isize)));
-                    before = Some(String::from_utf16_lossy(&text[..length.0 as usize]));
+                let there = text(field);
+                if pressed.is_none() && typed.as_ref() != Some(&there) {
+                    before = Some(there);
                     if let Some(typed) = &typed {
                         SendMessageW(field, WM_SETTEXT, None, Some(LPARAM(HSTRING::from(typed).as_ptr() as isize)));
                     }
+                    written = Instant::now();
                 }
                 // A folder that was typed is only opened by the first press, and chosen by the second.
-                let button = if typed.is_some() { IDOK } else { IDCANCEL };
-                PostMessageW(Some(dialog), WM_COMMAND, WPARAM(button.0 as usize), LPARAM(0)).unwrap();
-                pressed = Some(Instant::now());
+                if typed.is_none() || pressed.is_some() || written.elapsed() > SETTLED {
+                    let button = if typed.is_some() { IDOK } else { IDCANCEL };
+                    PostMessageW(Some(dialog), WM_COMMAND, WPARAM(button.0 as usize), LPARAM(0)).unwrap();
+                    pressed = Some(Instant::now());
+                }
             }
             std::thread::sleep(Duration::from_millis(5));
         }

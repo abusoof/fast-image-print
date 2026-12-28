@@ -1,4 +1,4 @@
-# Builds the program and publishes it as a release.
+# Builds the program and publishes it as a release, if all checks pass.
 #
 # Start it from the "Actions" tab: choose "Release", then "Run workflow".
 # The version number comes from Cargo.toml. The release is a draft at first: try its
@@ -10,22 +10,23 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  id-token: write
-  attestations: write
+  contents: read
 
 jobs:
   check:
     uses: ./.github/workflows/ci.yml
+
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
     permissions:
       contents: read
-
-  release:
-    needs: check
-    runs-on: windows-latest
+      id-token: write
+      attestations: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal
+      - uses: Swatinem/rust-cache@v2
       - run: cargo build --release --locked
       - name: Gather the files
         shell: pwsh
@@ -37,14 +38,27 @@ jobs:
           $sums = Get-ChildItem dist -File | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLower())  $($_.Name)" }
           Set-Content dist/SHA256SUMS.txt $sums
       # Proves that the program was built from this source code, here.
-      - uses: actions/attest-build-provenance@v2
+      - uses: actions/attest-build-provenance@v4
         with:
           subject-path: dist/FastImagePrint.exe
-      - name: Publish
-        shell: pwsh
-        env:
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: dist
+
+  publish:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: dist
+      - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $version = [regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "([^"]+)"').Groups[1].Value
-          $files = Get-ChildItem dist -File | ForEach-Object FullName
-          gh release create "v$version" $files --title "Fast Image Print $version" --notes-file RELEASE-NOTES.md --target $env:GITHUB_SHA --draft
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          gh release create "v$version" dist/* --title "Fast Image Print $version" --notes-file RELEASE-NOTES.md --target "$GITHUB_SHA" --draft
