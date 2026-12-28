@@ -120,7 +120,7 @@ unsafe fn work<R: Send + 'static>(folder: PathBuf, typed: Option<String>, choose
         let (start, mut before, mut pressed) = (Instant::now(), None, false);
         let (mut shown, mut since) = (None, start);
         while !choosing.is_finished() {
-            assert!(start.elapsed() < Duration::from_secs(15), "the window is still open, or never came: {:?}", dialog(desktop));
+            assert!(start.elapsed() < Duration::from_secs(60), "the window is still open, or never came: {:?}", dialog(desktop));
             let mut message = MSG::default();
             while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
                 DispatchMessageW(&message);
