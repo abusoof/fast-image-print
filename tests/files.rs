@@ -11,7 +11,7 @@ use windows::Win32::System::StationsAndDesktops::{CreateDesktopW, DESKTOP_CONTRO
 use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, EnumChildWindows, GetClassNameW, IDCANCEL, IDOK, IsWindowVisible, MSG, PM_REMOVE, PeekMessageW,
-    PostMessageW, RegisterClassW, SendMessageW, WINDOW_EX_STYLE, WM_COMMAND, WM_GETTEXT, WM_SETTEXT, WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+    PostMessageW, RegisterClassW, SendMessageW, WINDOW_EX_STYLE, WM_COMMAND, WM_GETTEXT, WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
 };
 use windows::core::{BOOL, HSTRING, PCWSTR, w};
 
@@ -85,8 +85,19 @@ fn text(field: HWND) -> String {
     String::from_utf16_lossy(&text[..length.0 as usize])
 }
 
-/// How long a window has to be quiet before something is typed or pressed. One that is still being
-/// built already shows its field, but forgets what is typed there.
+/// Puts text in the place of what stands there, like somebody who pastes it. The window for a new
+/// name takes no notice of text that is merely set.
+fn paste(field: HWND, text: &str) {
+    const EM_SETSEL: u32 = 0xB1;
+    const EM_REPLACESEL: u32 = 0xC2;
+    let text = HSTRING::from(text);
+    unsafe {
+        SendMessageW(field, EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1)));
+        SendMessageW(field, EM_REPLACESEL, Some(WPARAM(1)), Some(LPARAM(text.as_ptr() as isize)));
+    }
+}
+
+/// How long a window has to be quiet before something is typed or pressed.
 const SETTLED: Duration = Duration::from_secs(1);
 
 unsafe extern "system" fn owner(window: HWND, message: u32, a: WPARAM, b: LPARAM) -> LRESULT {
@@ -132,10 +143,11 @@ unsafe fn work<R: Send + 'static>(folder: PathBuf, typed: Option<String>, choose
                 if there != shown {
                     (shown, since) = (there, Instant::now());
                 } else if since.elapsed() > SETTLED {
-                    assert!(!IsWindowEnabled(window).as_bool(), "the window of the program waits meanwhile");
+                    // Afterwards it may be ready before the other window is gone.
+                    assert!(pressed || !IsWindowEnabled(window).as_bool(), "the window of the program waits meanwhile");
                     before = before.or(shown.clone());
                     if let Some(typed) = typed.as_ref().filter(|typed| !pressed && shown.as_ref() != Some(*typed)) {
-                        SendMessageW(field, WM_SETTEXT, None, Some(LPARAM(HSTRING::from(typed).as_ptr() as isize)));
+                        paste(field, typed);
                     } else {
                         // A folder that was typed is only opened by the first press, and chosen by the second.
                         let button = if typed.is_some() { IDOK } else { IDCANCEL };
