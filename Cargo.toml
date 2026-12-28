@@ -125,3 +125,12 @@ opt-level = 3
 lto = "thin"
 codegen-units = 4
 strip = true
+
+# Pixel loops read better with `chunks_exact(3)` and with the number of a column at hand.
+[lints.clippy]
+chunks_exact_to_as_chunks = "allow"
+needless_range_loop = "allow"
+
+# Older versions of clippy do not know every name above.
+[lints.rust]
+unknown_lints = "allow"
