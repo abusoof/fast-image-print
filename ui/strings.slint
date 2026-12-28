@@ -1,0 +1,132 @@
+/// Every fixed text, in Arabic and in English. Texts with numbers come from `i18n.rs`.
+export global Tr {
+    in-out property <bool> ar: true;
+
+    pure callback photos(ar: bool, n: int) -> string;
+    pure callback print-pages(ar: bool, n: int) -> string;
+    pure callback preparing(ar: bool, done: int, all: int) -> string;
+    pure callback sending(ar: bool, done: int, all: int) -> string;
+    pure callback saving(ar: bool, done: int, all: int) -> string;
+    pure callback to-review(ar: bool, n: int) -> string;
+    pure callback removed(ar: bool, n: int) -> string;
+
+    out property <string> name: ar ? "طباعة الصور السريعة" : "Fast Image Print";
+    out property <string> add: ar ? "إضافة صور" : "Add photos";
+    out property <string> add-folder: ar ? "إضافة مجلد" : "Add folder";
+    out property <string> other-language: ar ? "English" : "العربية";
+    out property <string> about: ar ? "حول البرنامج" : "About";
+    out property <string> close: ar ? "إغلاق" : "Close";
+    out property <string> undo: ar ? "تراجع" : "Undo";
+    out property <string> cancel: ar ? "إلغاء" : "Cancel";
+    out property <string> automatic: ar ? "تلقائي" : "Automatic";
+    out property <string> all: ar ? "الكل" : "All";
+    out property <string> none: ar ? "لا شيء" : "None";
+
+    out property <string> mode: ar ? "طريقة التعديل" : "Editing";
+    out property <[string]> modes: ar ? ["تلقائي", "يدوي", "بدون تعديل"] : ["Automatic", "By hand", "No edits"];
+    out property <[string]> mode-hints: ar
+        ? ["تُقص الورقة ويُزال ظلها تلقائياً", "لا يتغير إلا ما تعدّله بيدك", "تُطبع كل الصور كما هي"]
+        : ["Crops each sheet and removes its shadows", "Changes only what you edit yourself", "Prints every photo as it is"];
+
+    out property <string> drop: ar ? "اسحب الصور إلى هنا" : "Drop photos here";
+    out property <string> drop-how: ar ? "أو أضِفها من الأزرار في الأعلى، أو الصقها بـ Ctrl+V" : "or use the buttons above, or paste with Ctrl+V";
+    out property <string> release: ar ? "أفلتها لإضافتها" : "Release to add them";
+
+    out property <string> remove-all: ar ? "إزالة الكل" : "Remove all";
+    out property <string> choose-all: ar ? "تحديد كل الصور" : "Choose all photos";
+    out property <string> print-this: ar ? "طباعة الصورة" : "Print photo";
+    out property <string> edit: ar ? "تعديل الصورة" : "Edit photo";
+    out property <string> turn: ar ? "تدوير" : "Rotate";
+    out property <string> remove: ar ? "إزالة" : "Remove";
+    /// In the order of `Status`.
+    out property <[string]> status: ar
+        ? ["تُجهَّز", "لا تُفتح", "قُصّت", "نُظّفت", "راجِعها", "يدوي", "كما هي"]
+        : ["Preparing", "Can’t open", "Cropped", "Cleaned", "Check it", "By hand", "As it is"];
+    out property <string> pasted: ar ? "صورة ملصقة" : "Pasted photo";
+    out property <string> card-how: ar ? "انقر لتعديلها، واسحبها لتغيير مكانها" : "Click to edit it, drag to move it";
+    out property <string> earlier: ar ? "تقديم" : "Move earlier";
+    out property <string> later: ar ? "تأخير" : "Move later";
+    out property <string> moved: ar ? "تغيّر الترتيب" : "Order changed";
+    out property <string> sort: ar ? "ترتيب" : "Sort";
+    out property <string> sort-hint: ar ? "يرتّب الصور كلها. لنقل صورة واحدة اسحبها." : "Sorts all photos. To move one, drag it.";
+    out property <[string]> sorts: ar
+        ? ["حسب الاسم", "حسب التاريخ، الأقدم أولاً", "عكس الترتيب", "كما أُضيفت"]
+        : ["By name", "By date, oldest first", "The other way round", "As they were added"];
+    out property <string> view: ar ? "حجم العرض" : "View";
+    out property <[string]> views: ar ? ["صغيرة", "متوسطة", "كبيرة", "للقراءة"] : ["Small", "Medium", "Large", "To read"];
+    out property <[string]> view-hints: ar
+        ? ["صور صغيرة", "صور متوسطة", "صور كبيرة", "صورة بعرض القائمة، لقراءتها"]
+        : ["Small photos", "Medium photos", "Large photos", "One photo across, to read it"];
+    out property <string> view-how: ar ? "أو Ctrl مع عجلة الفأرة" : "Or Ctrl and the mouse wheel";
+
+    out property <string> printer: ar ? "الطابعة" : "Printer";
+    out property <string> no-printer: ar ? "لا توجد طابعة" : "No printer found";
+    out property <string> offline: ar ? "الطابعة غير متصلة. تنتظر الصفحات في قائمة الانتظار حتى تتصل." : "The printer is not connected. Pages wait in its queue until it is.";
+    out property <string> copies: ar ? "النسخ" : "Copies";
+    out property <string> fewer: ar ? "نسخة أقل" : "One copy less";
+    out property <string> more-copies: ar ? "نسخة أكثر" : "One copy more";
+    out property <string> range: ar ? "الصور" : "Photos";
+    out property <string> paper: ar ? "الورق" : "Paper";
+    out property <string> orient: ar ? "الاتجاه" : "Orientation";
+    out property <[string]> orients: ar ? ["تلقائي", "طولي", "عرضي"] : ["Automatic", "Portrait", "Landscape"];
+    out property <string> colour: ar ? "اللون" : "Colour";
+    out property <[string]> colours: ar ? ["ملوّن", "رمادي"] : ["Colour", "Grey"];
+    out property <string> quality: ar ? "الجودة" : "Quality";
+    out property <[string]> qualities: ar ? ["مسودة", "عادية", "عالية"] : ["Draft", "Normal", "High"];
+    out property <string> sides: ar ? "الوجهان" : "Sides";
+    out property <[string]> side-kinds: ar
+        ? ["وجه واحد", "وجهان، يُقلب مثل الكتاب", "وجهان، يُقلب مثل التقويم"]
+        : ["One side", "Both, turned like a book", "Both, turned like a calendar"];
+    out property <string> per-sheet: ar ? "صور في الورقة" : "Photos per sheet";
+    out property <string> fit: ar ? "الحجم" : "Size";
+    out property <[string]> fits: ar ? ["ملاءمة الورقة", "ملء الورقة", "الحجم الحقيقي"] : ["Fit the sheet", "Fill the sheet", "Actual size"];
+    out property <string> more: ar ? "خيارات أكثر" : "More options";
+    out property <string> less: ar ? "خيارات أقل" : "Fewer options";
+    out property <string> tray: ar ? "الدرج" : "Tray";
+    out property <string> medium: ar ? "نوع الورق" : "Paper type";
+    out property <string> margin: ar ? "الهوامش" : "Margins";
+    out property <[string]> margins: ar
+        ? ["بلا هوامش", "3 مم", "5 مم", "10 مم", "15 مم", "20 مم", "25 مم"]
+        : ["No margins", "3 mm", "5 mm", "10 mm", "15 mm", "20 mm", "25 mm"];
+    out property <string> collate: ar ? "ترتيب النسخ" : "Order of copies";
+    out property <[string]> collates: ar ? ["1، 2، 3 ثم 1، 2، 3", "1، 1 ثم 2، 2 ثم 3، 3"] : ["1, 2, 3 then 1, 2, 3", "1, 1 then 2, 2 then 3, 3"];
+    out property <string> properties: ar ? "خصائص الطابعة…" : "Printer properties…";
+
+    out property <string> save: ar ? "حفظ" : "Save";
+    out property <string> save-hint: ar ? "يحفظ الصور كما ستُطبع" : "Saves the photos as they would be printed";
+    out property <[string]> saves: ar ? ["ملف PDF واحد…", "صور منفصلة…"] : ["One PDF file…", "Separate pictures…"];
+    out property <string> open-file: ar ? "فتح الملف" : "Open file";
+    out property <string> open-folder: ar ? "فتح المجلد" : "Open folder";
+
+    // The editor.
+    out property <string> all-photos: ar ? "كل الصور" : "All photos";
+    out property <string> previous: ar ? "السابقة" : "Previous";
+    out property <string> next: ar ? "الصورة التالية" : "Next photo";
+    out property <string> photo: ar ? "الصورة" : "Photo";
+    out property <string> result: ar ? "ما سيُطبع" : "What gets printed";
+    out property <string> corner: ar ? "زاوية الورقة" : "Corner of the sheet";
+    out property <string> edge: ar ? "حافة الورقة" : "Edge of the sheet";
+    out property <string> find-sheet: ar ? "كشف الورقة" : "Find the sheet";
+    out property <string> whole-photo: ar ? "الصورة كاملة" : "Whole photo";
+    out property <string> look: ar ? "شكل الورقة" : "Look";
+    out property <[string]> looks: ar
+        ? ["ألوان نظيفة", "ألوان الصورة", "رمادي", "أبيض وأسود"]
+        : ["Clean colours", "Original colours", "Grey", "Black and white"];
+    out property <string> shadow: ar ? "إزالة الظل" : "Shadow removal";
+    out property <string> brightness: ar ? "السطوع" : "Brightness";
+    out property <string> contrast: ar ? "التباين" : "Contrast";
+    out property <string> use-for-all: ar ? "استخدام هذا الشكل لكل الصور" : "Use this look for all photos";
+    out property <string> used-for-all: ar ? "كل الصور الآن بهذا الشكل." : "All photos have this look now.";
+    out property <string> apply: ar ? "تطبيق" : "Apply";
+    out property <string> apply-next: ar ? "تطبيق والتالية" : "Apply and next";
+    out property <string> reset: ar ? "إلغاء تعديلي" : "Undo my edits";
+    out property <string> suggestion: ar ? "هذا اقتراح، ولم يُطبَّق بعد." : "This is a suggestion and not applied yet.";
+    out property <string> edits-off: ar
+        ? "الوضع «بدون تعديل» يطبع الصورة كما هي. اختر «تلقائي» أو «يدوي» لتعديلها."
+        : "“No edits” prints the photo as it is. Choose “Automatic” or “By hand” to edit it.";
+
+    out property <string> version: ar ? "الإصدار" : "Version";
+    out property <string> engines: ar
+        ? "كشف حدود الورق: نموذج DocAligner من DocsaidLab، ويشغّله محرك rten. إزالة الظل على طريقة Even Light من ScanCraft. كلها مفتوحة المصدر برخص Apache-2.0 و MIT."
+        : "Sheet detection: the DocAligner model by DocsaidLab, run by the rten engine. Shadow removal follows Even Light of ScanCraft. All are open source under the Apache-2.0 and MIT licences.";
+}

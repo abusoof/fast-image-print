@@ -1,0 +1,4 @@
+# The finished program is one file that starts on any 64-bit Windows 10 or 11, also where the
+# Visual C++ runtime was never installed.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

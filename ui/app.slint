@@ -1,0 +1,187 @@
+import { AboutSlint, Palette } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Tr } from "strings.slint";
+import { Editor, Photo, Saved, Setting, Spot, Status, Tool, Ui } from "state.slint";
+import { Button, Keyboard, Kind, Label, Row, Segments } from "widgets.slint";
+import { EditorView } from "editor.slint";
+import { Gallery } from "gallery.slint";
+import { Panel } from "panel.slint";
+
+export { Editor, Palette, Photo, Saved, Setting, Spot, Status, Tool, Tr, Ui }
+
+component Header inherits Rectangle {
+    callback about();
+    height: 54px;
+    background: Theme.surface;
+    Row {
+        padding-left: 14px;
+        padding-right: 14px;
+        Button {
+            text: Tr.add;
+            icon: @image-url("icons/add.svg");
+            clicked => { Ui.add-photos(); }
+        }
+        Button {
+            text: Tr.add-folder;
+            icon: @image-url("icons/folder.svg");
+            clicked => { Ui.add-folder(); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Button {
+            text: Tr.other-language;
+            kind: Kind.quiet;
+            clicked => { Ui.set-language(!Tr.ar); }
+        }
+        Button {
+            icon: @image-url("icons/info.svg");
+            kind: Kind.quiet;
+            hint: Tr.about;
+            clicked => { root.about(); }
+        }
+    }
+    Segments {
+        x: (parent.width - self.width) / 2;
+        width: self.preferred-width;
+        height: 32px;
+        label: Tr.mode;
+        options: Tr.modes;
+        hints: Tr.mode-hints;
+        current: Ui.mode;
+        chosen(i) => { Ui.set-mode(i); }
+    }
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.line;
+    }
+}
+
+component About inherits Rectangle {
+    callback closed();
+    background: #00000066;
+    TouchArea { clicked => { root.closed(); } }
+    FocusScope {
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.closed();
+                return accept;
+            }
+            reject
+        }
+        Rectangle {
+            width: 440px;
+            height: content.preferred-height;
+            border-radius: 10px;
+            background: Theme.surface;
+            TouchArea { }
+            content := VerticalLayout {
+                padding: 24px;
+                spacing: 14px;
+                Label {
+                    text: Tr.name;
+                    font-size: 20px;
+                    font-weight: 600;
+                }
+                Label {
+                    text: Tr.version + " " + Ui.version;
+                    color: Theme.soft;
+                }
+                Label {
+                    text: Tr.engines;
+                    wrap: word-wrap;
+                    overflow: clip;
+                }
+                AboutSlint { height: 90px; }
+                Row {
+                    alignment: LayoutAlignment.end;
+                    Button {
+                        text: Tr.close;
+                        clicked => { root.closed(); }
+                        init => { self.focus(); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component Main inherits Window {
+    title: Tr.name;
+    /// Its size where the screen has room for it.
+    out property <length> wide: 1120px;
+    out property <length> high: 740px;
+    preferred-width: root.wide;
+    preferred-height: root.high;
+    min-width: 860px;
+    min-height: 540px;
+    background: Theme.surface;
+    default-font-family: "Segoe UI";
+    default-font-size: 13px;
+
+    property <bool> about;
+    // With this, all begins on whole dots of the screen at the usual scales.
+    property <length> panel-width: 288px;
+    changed height => { Ui.window-height = self.height; }
+    init => { Ui.window-height = self.height; }
+
+    function undo() { if (!Editor.open && (Ui.removed > 0 || Ui.moved)) { Ui.undo(); } }
+    function print() { if (!Editor.open) { Ui.print(); } }
+    function save() { if (!Editor.open) { Ui.save(true); } }
+    function larger(by: int) { if (!Editor.open) { gallery.larger(by); } }
+
+    // Whatever nobody else in the window has a use for arrives here.
+    keys := FocusScope {
+        focus-on-tab-navigation: false;
+        init => { self.focus(); }
+        property <int> freed: Keyboard.freed;
+        changed freed => { self.focus(); }
+        key-pressed(event) => { Editor.open ? EventResult.reject : gallery.wander(event) }
+        KeyBinding { keys: @keys(Control + O); activated => { Ui.add-photos(); } }
+        KeyBinding { keys: @keys(Control + V); activated => { Ui.paste(); } }
+        KeyBinding { keys: @keys(Control + Z); activated => { root.undo(); } }
+        KeyBinding { keys: @keys(Control + P); activated => { root.print(); } }
+        KeyBinding { keys: @keys(Control + S); activated => { root.save(); } }
+        KeyBinding { keys: @keys(Control + Plus); activated => { root.larger(1); } }
+        KeyBinding { keys: @keys(Control + Equals); activated => { root.larger(1); } }
+        KeyBinding { keys: @keys(Control + HyphenMinus); activated => { root.larger(-1); } }
+        // The same keys while the keyboard writes Arabic.
+        KeyBinding { keys: @keys(Control + "خ"); activated => { Ui.add-photos(); } }
+        KeyBinding { keys: @keys(Control + "ر"); activated => { Ui.paste(); } }
+        KeyBinding { keys: @keys(Control + "ئ"); activated => { root.undo(); } }
+        KeyBinding { keys: @keys(Control + "ح"); activated => { root.print(); } }
+        KeyBinding { keys: @keys(Control + "س"); activated => { root.save(); } }
+
+        Header {
+            y: 0px;
+            visible: !Editor.open;
+            about => { root.about = true; }
+        }
+        gallery := Gallery {
+            visible: !Editor.open;
+            x: Tr.ar ? root.panel-width : 0px;
+            y: 54px;
+            width: parent.width - root.panel-width;
+            height: parent.height - 54px;
+        }
+        Panel {
+            x: Tr.ar ? 0px : parent.width - self.width;
+            y: 54px;
+            width: root.panel-width;
+            height: parent.height - 54px;
+            visible: !Editor.open;
+        }
+        if Editor.open: EditorView {
+            tools-width: root.panel-width;
+        }
+    }
+    // Back from the editor, the list shows the photo that was open.
+    property <bool> editing: Editor.open;
+    changed editing => { if (!self.editing) { gallery.show(Editor.number - 1); } }
+    if root.about: About {
+        closed => {
+            root.about = false;
+            keys.focus();
+        }
+    }
+}

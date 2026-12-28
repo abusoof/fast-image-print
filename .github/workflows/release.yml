@@ -1,0 +1,50 @@
+# Builds the program and publishes it as a release.
+#
+# Start it from the "Actions" tab: choose "Release", then "Run workflow".
+# The version number comes from Cargo.toml. The release is a draft at first: try its
+# file, then press "Publish" on it.
+
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  release:
+    needs: check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal
+      - run: cargo build --release --locked
+      - name: Gather the files
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item target/release/fast-image-print.exe dist/FastImagePrint.exe
+          Copy-Item LICENSE licenses/LICENSE
+          Compress-Archive licenses/* dist/licenses.zip
+          $sums = Get-ChildItem dist -File | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLower())  $($_.Name)" }
+          Set-Content dist/SHA256SUMS.txt $sums
+      # Proves that the program was built from this source code, here.
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/FastImagePrint.exe
+      - name: Publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = [regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "([^"]+)"').Groups[1].Value
+          $files = Get-ChildItem dist -File | ForEach-Object FullName
+          gh release create "v$version" $files --title "Fast Image Print $version" --notes-file RELEASE-NOTES.md --target $env:GITHUB_SHA --draft

@@ -1,0 +1,30 @@
+name: Report a problem · أبلغ عن مشكلة
+description: Something goes wrong · شيء لا يعمل كما يجب
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please do not attach real identity cards, contracts or other private papers. Everybody can see what you post here.
+
+        رجاءً لا ترفع هوية أو عقداً أو أي ورقة خاصة، فكل ما تنشره هنا يراه الجميع.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect? · ماذا حدث، وماذا كنت تتوقع؟
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it too? · ما الخطوات التي تُظهر المشكلة؟
+  - type: input
+    id: version
+    attributes:
+      label: Version of the program, from its About box · إصدار البرنامج من نافذة «حول البرنامج»
+    validations:
+      required: true
+  - type: input
+    id: printer
+    attributes:
+      label: Windows version and printer · إصدار ويندوز واسم الطابعة

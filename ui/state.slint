@@ -1,0 +1,158 @@
+/// How a photo stands. `strings.slint` names them in this order.
+export enum Status { waiting, broken, cropped, whole, doubtful, by-hand, plain }
+
+export struct Photo {
+    id: int,
+    name: string,
+    picture: image,
+    /// It will be printed.
+    on: bool,
+    status: Status,
+    /// Why it cannot be opened.
+    why: string,
+}
+
+/// What was saved last and can be opened.
+export enum Saved { nothing, file, folder }
+
+/// What can be chosen for a print job.
+export enum Setting { printer, copies, paper, orient, colour, quality, sides, per-sheet, fit, tray, medium, margin, collate }
+
+/// Everything the window and the program behind it tell each other.
+export global Ui {
+    in property <[Photo]> photos;
+    /// How many photos nobody has looked at yet, are ticked, and among those are doubtful.
+    in property <int> waiting;
+    in property <int> chosen;
+    in property <int> doubtful;
+    /// How many photos were removed last and can be put back.
+    in property <int> removed;
+    /// The order was changed last and can be changed back.
+    in property <bool> moved;
+    in property <int> mode;
+    /// How large the photos are shown: small, medium, large or one across the list.
+    in property <int> view: 1;
+    /// Where each page begins if all are put below each other, each as wide as 1, and where the last ends.
+    in property <[float]> tops;
+    /// Height of the longest page for its width.
+    in property <float> tallest: 1.414;
+    /// Files are being held over the window.
+    in property <bool> dropping;
+    in property <string> range;
+    in property <string> range-error;
+
+    callback add-photos();
+    callback add-folder();
+    callback set-mode(mode: int);
+    callback set-language(ar: bool);
+    callback tick(id: int, on: bool);
+    callback tick-all(on: bool);
+    callback turn(id: int);
+    callback remove(id: int);
+    callback remove-all();
+    callback undo();
+    callback set-view(view: int);
+    /// Which photos are on the screen or close to it, and the room for the picture of each.
+    callback seen(first: int, last: int, width: length, height: length);
+    /// The page at this height if they are below each other, so wide and with so much around each.
+    callback page-at(y: length, width: length, around: length) -> int;
+    /// Puts a photo before the one that is at `to` now, or at the end.
+    callback shift(id: int, to: int);
+    /// By name, by date, the other way round or as they were added.
+    callback sort(by: int);
+    callback edit(id: int);
+    /// Opens the first photo that needs a look.
+    callback review();
+    callback set-range(text: string);
+
+    in property <[string]> printers;
+    in property <[string]> papers;
+    in property <[string]> trays;
+    in property <[string]> media;
+    in property <int> printer: -1;
+    in property <int> paper: -1;
+    in property <int> tray;
+    in property <int> medium;
+    in property <bool> offline;
+    in property <bool> can-colour: true;
+    in property <bool> can-duplex: true;
+    in property <int> copies: 1;
+    in property <int> orient;
+    in property <int> colour;
+    in property <int> quality: 1;
+    in property <int> sides;
+    in property <int> per-sheet;
+    in property <int> fit;
+    in property <int> margin;
+    in property <int> collate;
+    callback choose(what: Setting, value: int);
+    callback properties();
+
+    in property <int> pages;
+    /// Pages are on their way, to the printer or, if `saving`, into files.
+    in property <bool> printing;
+    in property <bool> saving;
+    in property <int> done;
+    in property <int> total;
+    in property <string> message;
+    in property <bool> message-bad;
+    in property <Saved> saved;
+    callback print();
+    callback cancel();
+    /// As one PDF, or each photo as a picture.
+    callback save(pdf: bool);
+    callback show-saved();
+
+    callback paste();
+    in property <string> version;
+    /// Of the window, for popups that must stay inside it.
+    in-out property <length> window-height;
+}
+
+/// A place on a photo, as fractions of its width and height.
+export struct Spot { x: float, y: float }
+
+export enum Tool { look, shadow, brightness, contrast }
+
+/// The photo that is open for editing.
+export global Editor {
+    in property <bool> open;
+    in property <string> name;
+    in property <int> number;
+    in property <bool> has-previous;
+    in property <bool> has-next;
+    /// The photo, turned as it will be printed; the same with more detail; what will be printed.
+    in property <image> photo;
+    in property <image> sharp;
+    in property <image> result;
+    /// The corners of the sheet and then the middles of its sides.
+    in property <[Spot]> handles;
+    /// The sheet's edge, and all of the photo around it, for a photo 1000 wide and `tall` high.
+    in property <string> outline;
+    in property <string> outside;
+    in property <float> tall: 1000;
+    in property <bool> cropped;
+    in property <bool> sheet-found;
+    /// What is shown is not done yet.
+    in property <bool> suggestion;
+    /// Something was done by hand and can be taken back.
+    in property <bool> edited;
+    in property <int> look;
+    in property <float> shadow;
+    in property <float> brightness;
+    in property <float> contrast;
+    in property <bool> used-for-all;
+
+    callback pull(handle: int, x: float, y: float);
+    callback find-sheet();
+    callback whole-photo();
+    callback turn();
+    callback set(tool: Tool, value: float);
+    callback use-for-all();
+    callback apply();
+    callback reset();
+    callback go(step: int);
+    callback close();
+    /// How much room there is for the photo and for the result.
+    callback resized(photo-width: length, result-width: length, height: length);
+}

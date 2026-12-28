@@ -1,0 +1,298 @@
+import { Theme } from "theme.slint";
+import { Tr } from "strings.slint";
+import { Saved, Setting, Ui } from "state.slint";
+import { Bar, Button, Choice, Field, Icon, Kind, Label, Line, Menu, Row } from "widgets.slint";
+
+component Note inherits Text {
+    color: Theme.soft;
+    font-size: 12px;
+    wrap: word-wrap;
+    horizontal-alignment: Tr.ar ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+}
+
+/// All there is to choose about printing, and the buttons that print and save.
+export component Panel inherits Rectangle {
+    background: Theme.surface;
+    property <bool> more;
+    property <length> side: 12px;
+
+    // The edge towards the photos.
+    Rectangle {
+        x: Tr.ar ? parent.width - 1px : 0px;
+        width: 1px;
+        background: Theme.line;
+    }
+
+    scroll := Flickable {
+        y: 0px;
+        height: parent.height - foot.height;
+        mouse-drag-pan-enabled: false;
+        content-height: options.preferred-height;
+
+        options := VerticalLayout {
+            padding: root.side;
+            alignment: start;
+            Choice {
+                label: Tr.printer;
+                options: Ui.printers;
+                current: Ui.printer;
+                empty: Tr.no-printer;
+                chosen(i) => { Ui.choose(Setting.printer, i); }
+            }
+            if Ui.offline: HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                padding-bottom: 6px;
+                Note {
+                    text: Tr.offline;
+                    color: Theme.warn;
+                }
+            }
+            Line {
+                label: Tr.copies;
+                Rectangle { horizontal-stretch: 1; }
+                Row {
+                    spacing: 4px;
+                    horizontal-stretch: 0;
+                    Button {
+                        tall: 28px;
+                        icon: @image-url("icons/minus.svg");
+                        hint: Tr.fewer;
+                        enabled: Ui.copies > 1;
+                        clicked => { Ui.choose(Setting.copies, Ui.copies - 1); }
+                    }
+                    Field {
+                        width: 46px;
+                        label: Tr.copies;
+                        kind: InputType.number;
+                        centred: true;
+                        text: Ui.copies;
+                        edited(text) => {
+                            if (text.is-float() && text.to-float() >= 1) {
+                                Ui.choose(Setting.copies, text.to-float());
+                            }
+                        }
+                    }
+                    Button {
+                        tall: 28px;
+                        icon: @image-url("icons/plus.svg");
+                        hint: Tr.more-copies;
+                        clicked => { Ui.choose(Setting.copies, Ui.copies + 1); }
+                    }
+                }
+            }
+            Line {
+                label: Tr.range;
+                Rectangle { horizontal-stretch: 1; }
+                Field {
+                    width: 122px;
+                    label: Tr.range;
+                    text: Ui.range;
+                    placeholder: Ui.photos.length > 0 && Ui.chosen == 0 ? Tr.none : Tr.all;
+                    wrong: Ui.range-error != "";
+                    edited(text) => { Ui.set-range(text); }
+                    left => { Ui.set-range(Ui.range); }
+                }
+            }
+            if Ui.range-error != "": HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                padding-bottom: 6px;
+                Note {
+                    text: Ui.range-error;
+                    color: Theme.bad;
+                }
+            }
+            Choice {
+                label: Tr.paper;
+                options: Ui.papers;
+                current: Ui.paper;
+                chosen(i) => { Ui.choose(Setting.paper, i); }
+            }
+            Choice {
+                label: Tr.orient;
+                options: Tr.orients;
+                current: Ui.orient;
+                chosen(i) => { Ui.choose(Setting.orient, i); }
+            }
+            if Ui.can-colour: Choice {
+                label: Tr.colour;
+                options: Tr.colours;
+                current: Ui.colour;
+                chosen(i) => { Ui.choose(Setting.colour, i); }
+            }
+            Choice {
+                label: Tr.quality;
+                options: Tr.qualities;
+                current: Ui.quality;
+                chosen(i) => { Ui.choose(Setting.quality, i); }
+            }
+            if Ui.can-duplex: Choice {
+                label: Tr.sides;
+                options: Tr.side-kinds;
+                current: Ui.sides;
+                chosen(i) => { Ui.choose(Setting.sides, i); }
+            }
+            Choice {
+                label: Tr.per-sheet;
+                options: ["1", "2", "4", "6", "9", "16"];
+                current: Ui.per-sheet;
+                chosen(i) => { Ui.choose(Setting.per-sheet, i); }
+            }
+            Choice {
+                label: Tr.fit;
+                options: Tr.fits;
+                current: Ui.fit;
+                chosen(i) => { Ui.choose(Setting.fit, i); }
+            }
+            if root.more: VerticalLayout {
+                if Ui.trays.length > 1: Choice {
+                    label: Tr.tray;
+                    options: Ui.trays;
+                    current: Ui.tray;
+                    chosen(i) => { Ui.choose(Setting.tray, i); }
+                }
+                if Ui.media.length > 1: Choice {
+                    label: Tr.medium;
+                    options: Ui.media;
+                    current: Ui.medium;
+                    chosen(i) => { Ui.choose(Setting.medium, i); }
+                }
+                Choice {
+                    label: Tr.margin;
+                    options: Tr.margins;
+                    current: Ui.margin;
+                    chosen(i) => { Ui.choose(Setting.margin, i); }
+                }
+                Choice {
+                    label: Tr.collate;
+                    options: Tr.collates;
+                    current: Ui.collate;
+                    chosen(i) => { Ui.choose(Setting.collate, i); }
+                }
+                Rectangle {
+                    height: 42px;
+                    Button {
+                        x: Tr.ar ? parent.width - self.width - 8px : 8px;
+                        width: self.preferred-width;
+                        height: self.tall;
+                        text: Tr.properties;
+                        enabled: Ui.printer >= 0;
+                        clicked => { Ui.properties(); }
+                    }
+                }
+            }
+            Rectangle {
+                height: 38px;
+                Button {
+                    x: Tr.ar ? parent.width - self.width + 4px : -4px;
+                    width: self.preferred-width;
+                    height: self.tall;
+                    kind: Kind.quiet;
+                    text: root.more ? Tr.less : Tr.more;
+                    clicked => { root.more = !root.more; }
+                }
+            }
+        }
+    }
+    Bar {
+        y: 0px;
+        height: scroll.height;
+        offset <=> scroll.content-y;
+        content: scroll.content-height;
+        page: scroll.height;
+    }
+
+    foot := Rectangle {
+        y: parent.height - self.height;
+        height: ending.preferred-height;
+        Rectangle {
+            y: 0px;
+            height: 1px;
+            background: Theme.line;
+        }
+        ending := VerticalLayout {
+            padding: root.side;
+            spacing: 10px;
+            alignment: end;
+            if Ui.message != "": Note {
+                text: Ui.message;
+                color: Ui.message-bad ? Theme.bad : Theme.ink;
+                font-size: 13px;
+                accessible-role: text;
+                accessible-label: self.text;
+            }
+            if Ui.saved != Saved.nothing && !Ui.printing: Row {
+                alignment: LayoutAlignment.start;
+                Button {
+                    text: Ui.saved == Saved.file ? Tr.open-file : Tr.open-folder;
+                    clicked => { Ui.show-saved(); }
+                }
+            }
+            if Ui.doubtful > 0 && !Ui.printing: review := Rectangle {
+                height: warning.preferred-height + 14px;
+                border-radius: 6px;
+                border-width: 1px;
+                border-color: Theme.warn.with-alpha(0.6);
+                background: look.has-hover ? Theme.warn.with-alpha(0.14) : Theme.warn.with-alpha(0.07);
+                accessible-role: button;
+                accessible-label: warning.text;
+                accessible-action-default => { Ui.review(); }
+                warning := Note {
+                    x: 10px;
+                    width: parent.width - 20px;
+                    text: Tr.to-review(Tr.ar, Ui.doubtful);
+                    color: Theme.warn;
+                }
+                look := TouchArea { clicked => { Ui.review(); } }
+            }
+            if !Ui.printing: Row {
+                Button {
+                    tall: 44px;
+                    horizontal-stretch: 1;
+                    kind: Kind.primary;
+                    font-size: 15px;
+                    text: Tr.print-pages(Tr.ar, Ui.pages);
+                    enabled: Ui.pages > 0 && Ui.printer >= 0;
+                    clicked => { Ui.print(); }
+                }
+                Menu {
+                    tall: 44px;
+                    text: Tr.save;
+                    hint: Tr.save-hint;
+                    enabled: Ui.pages > 0;
+                    options: Tr.saves;
+                    from-end: true;
+                    picked(i) => { Ui.save(i == 0); }
+                }
+            }
+            if Ui.printing: VerticalLayout {
+                spacing: 10px;
+                Label {
+                    text: Ui.saving ? Tr.saving(Tr.ar, Ui.done, Ui.total) : Tr.sending(Tr.ar, Ui.done, Ui.total);
+                    horizontal-stretch: 1;
+                }
+                Rectangle {
+                    height: 6px;
+                    border-radius: 3px;
+                    background: Theme.line;
+                    accessible-role: progress-indicator;
+                    accessible-value: Ui.done;
+                    accessible-value-maximum: Ui.total;
+                    Rectangle {
+                        width: Ui.total > 0 ? parent.width * Ui.done / Ui.total : 0px;
+                        x: Tr.ar ? parent.width - self.width : 0px;
+                        border-radius: 3px;
+                        background: Theme.accent;
+                        animate width { duration: 200ms; easing: ease-out; }
+                    }
+                }
+                Button {
+                    tall: 36px;
+                    text: Tr.cancel;
+                    clicked => { Ui.cancel(); }
+                }
+            }
+        }
+    }
+}

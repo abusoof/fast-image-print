@@ -1,0 +1,749 @@
+import { Theme } from "theme.slint";
+import { Tr } from "strings.slint";
+import { Photo, Status, Ui } from "state.slint";
+import { Bar, Button, Check, Hint, Icon, Kind, Label, Marks, Menu, Ring, Row, Segments } from "widgets.slint";
+
+/// What a card has besides the page of its photo.
+global Frame {
+    /// All around the page.
+    out property <length> edge: 14px;
+    /// The line below it.
+    out property <length> caption: 30px;
+}
+
+/// One photo as it will be printed. A click opens it for editing, and dragging moves it.
+component Card inherits Rectangle {
+    in property <Photo> photo;
+    in property <int> number;
+    in property <int> count;
+    /// The keyboard is here.
+    in property <bool> current;
+    /// The mouse button went down on it. With `dragging`, it is being moved.
+    in property <bool> held;
+    /// Some photo is being moved.
+    in property <bool> dragging;
+    /// The photos are in one column, one below the other.
+    in property <bool> single;
+    /// There is room for more than the number.
+    in property <bool> large;
+    /// The page may be longer than the list is high: what belongs to it stays in sight.
+    in property <bool> long;
+    /// Which part of it is in sight, from its upper edge.
+    in property <length> from;
+    in property <length> to;
+    /// What the mouse does, with its place in the window.
+    callback grasped(x: length, y: length);
+    callback pulled(x: length, y: length);
+    callback dropped();
+    callback dismissed();
+    callback rolled(by: length, control: bool, x: length, y: length);
+    /// One place towards the beginning or the end.
+    callback stepped(by: int);
+
+    property <length> room: self.height - Frame.caption - 2 * Frame.edge;
+    property <float> shape: root.photo.picture.width > 0 ? root.photo.picture.width / root.photo.picture.height : 0.707;
+    property <length> fitting: min(self.width - 2 * Frame.edge, root.room * root.shape);
+    /// A picture made for this very room is shown dot by dot.
+    property <length> own: root.photo.picture.width * 1phx;
+    property <bool> exact: Math.abs(root.own / 1px - root.fitting / 1px) < 2;
+    property <bool> over: area.has-hover || earlier.has-hover || later.has-hover || turn.has-hover || remove.has-hover || root.current;
+    property <bool> open: root.photo.status != Status.waiting && root.photo.status != Status.broken;
+    property <bool> doubtful: root.photo.status == Status.doubtful;
+    property <string> state: Tr.status[root.photo.status == Status.waiting ? 0
+        : root.photo.status == Status.broken ? 1
+        : root.photo.status == Status.cropped ? 2
+        : root.photo.status == Status.whole ? 3
+        : root.photo.status == Status.doubtful ? 4
+        : root.photo.status == Status.by-hand ? 5 : 6];
+    property <string> name: root.photo.name != "" ? root.photo.name : Tr.pasted;
+
+    accessible-role: list-item;
+    accessible-label: root.number + ". " + root.name;
+    accessible-description: root.state;
+    accessible-action-default => { if (root.open) { Ui.edit(root.photo.id); } }
+
+    pure function dots(at: length) -> length { Math.round(at / 1phx) * 1phx }
+
+    area := TouchArea {
+        y: 0px;
+        height: parent.height - Frame.caption;
+        mouse-cursor: root.dragging ? MouseCursor.grabbing : root.open ? MouseCursor.pointer : MouseCursor.default;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.cancel) {
+                root.dismissed();
+            } else if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                root.grasped(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            } else if (event.button == PointerEventButton.left && event.kind == PointerEventKind.up) {
+                root.dropped();
+            }
+        }
+        moved => { root.pulled(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+        // This comes before the button is up for the function above.
+        clicked => { if (root.open && root.held && !root.dragging) { Ui.edit(root.photo.id); } }
+        scroll-event(event) => {
+            root.rolled(event.delta-y, event.modifiers.control, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            accept
+        }
+        // On a large page it would hide what is being read.
+        if !root.large && !root.dragging: Rectangle {
+            Tooltip { Hint {
+                text: root.name;
+                more: root.open ? Tr.card-how : "";
+            } }
+        }
+    }
+    page := Rectangle {
+        x: root.dots((parent.width - self.width) / 2);
+        y: root.dots(Frame.edge + (root.room - self.height) / 2);
+        width: root.exact ? root.own : root.fitting;
+        height: root.exact ? root.photo.picture.height * 1phx : self.width / root.shape;
+        background: root.open ? white : Theme.surface.with-alpha(0.55);
+        drop-shadow-blur: root.open ? 7px : 0px;
+        drop-shadow-offset-y: 1.5px;
+        drop-shadow-color: root.open ? #0000003a : transparent;
+        opacity: root.held && root.dragging ? 0.3 : root.photo.on || !root.open ? 1 : 0.38;
+
+        if root.open: Image {
+            width: 100%;
+            height: 100%;
+            source: root.photo.picture;
+            image-fit: fill;
+            accessible-role: none;
+        }
+        if root.photo.status == Status.broken: VerticalLayout {
+            alignment: center;
+            padding: 8px;
+            spacing: 6px;
+            Rectangle {
+                height: 24px;
+                Icon {
+                    width: 24px;
+                    height: 24px;
+                    source: @image-url("icons/warn.svg");
+                    ink: Theme.bad;
+                }
+            }
+            Text {
+                text: root.photo.why;
+                color: Theme.ink;
+                font-size: 12px;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+            }
+        }
+        if root.open && (root.over || root.doubtful) && !root.dragging: Marks {
+            ink: root.doubtful ? Theme.warn : Theme.accent;
+        }
+    }
+
+    Rectangle {
+        property <bool> floating: root.long && root.to < root.height;
+        y: max(0px, min(root.height, self.floating ? root.to : root.height) - self.height);
+        height: Frame.caption;
+        background: self.floating ? Theme.mat.with-alpha(0.94) : transparent;
+        if root.large && !root.dragging: TouchArea {
+            Tooltip { Hint {
+                text: root.name;
+                more: root.open ? Tr.card-how : "";
+            } }
+        }
+        Row {
+            padding-left: Frame.edge;
+            padding-right: Frame.edge;
+            Check {
+                label: Tr.print-this + " " + root.number;
+                tabbed: false;
+                on: root.photo.on && root.photo.status != Status.broken;
+                enabled: root.photo.status != Status.broken;
+                toggled(on) => { Ui.tick(root.photo.id, on); }
+            }
+            Label {
+                text: root.number;
+                horizontal-stretch: 0;
+            }
+            Label {
+                text: root.large ? root.name : "";
+                color: Theme.soft;
+                horizontal-stretch: 1;
+                min-width: 0px;
+            }
+            Text {
+                text: root.state;
+                font-size: 12px;
+                font-weight: root.doubtful ? 600 : 400;
+                color: root.doubtful ? Theme.warn : root.photo.status == Status.broken ? Theme.bad : Theme.soft;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    // What can be done at once, at the end of the picture's upper edge.
+    Rectangle {
+        property <length> inset: 6px;
+        x: Tr.ar ? self.inset : parent.width - self.width - self.inset;
+        y: Math.clamp(root.from + self.inset, self.inset, max(self.inset, area.height - self.height - self.inset));
+        width: tools.preferred-width;
+        height: 34px;
+        visible: root.over && !root.dragging;
+        border-radius: 7px;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.line;
+        tools := Row {
+            padding: 2px;
+            spacing: 0px;
+            earlier := Button {
+                visible: root.large;
+                width: root.large ? self.tall : 0px;
+                tall: 30px;
+                tabbed: false;
+                kind: Kind.quiet;
+                enabled: root.number > 1;
+                icon: root.single ? @image-url("icons/up.svg") : Tr.ar ? @image-url("icons/right.svg") : @image-url("icons/left.svg");
+                hint: Tr.earlier;
+                clicked => { root.stepped(-1); }
+            }
+            later := Button {
+                visible: root.large;
+                width: root.large ? self.tall : 0px;
+                tall: 30px;
+                tabbed: false;
+                kind: Kind.quiet;
+                enabled: root.number < root.count;
+                icon: root.single ? @image-url("icons/down.svg") : Tr.ar ? @image-url("icons/left.svg") : @image-url("icons/right.svg");
+                hint: Tr.later;
+                clicked => { root.stepped(1); }
+            }
+            turn := Button {
+                tall: 30px;
+                tabbed: false;
+                kind: Kind.quiet;
+                enabled: root.open && Ui.mode != 2;
+                icon: @image-url("icons/turn.svg");
+                hint: Tr.turn;
+                clicked => { Ui.turn(root.photo.id); }
+            }
+            remove := Button {
+                tall: 30px;
+                tabbed: false;
+                kind: Kind.quiet;
+                icon: @image-url("icons/close.svg");
+                hint: Tr.remove;
+                clicked => { Ui.remove(root.photo.id); }
+            }
+        }
+    }
+    if root.current: Ring {
+        away: -2px;
+        radius: 8px;
+    }
+}
+
+/// Nothing here yet: an outline of a sheet that waits for photos.
+component Empty inherits Rectangle {
+    Rectangle {
+        width: min(parent.width - 100px, 430px);
+        height: min(parent.height - 100px, 250px);
+        Marks {
+            reach: 26px;
+            gap: 0px;
+            thick: 2px;
+            ink: Ui.dropping ? Theme.accent : Theme.soft.with-alpha(0.7);
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 10px;
+            Text {
+                text: Ui.dropping ? Tr.release : Tr.drop;
+                color: Theme.ink;
+                font-size: 24px;
+                font-weight: 600;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            Text {
+                visible: !Ui.dropping;
+                text: Tr.drop-how;
+                color: Theme.soft;
+                font-size: 14px;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
+/// What was done last, and the way back.
+component Undo inherits Row {
+    in property <bool> brief;
+    if !root.brief: Label {
+        text: Ui.moved ? Tr.moved : Tr.removed(Tr.ar, Ui.removed);
+        color: Theme.soft;
+        horizontal-stretch: 0;
+    }
+    Button {
+        text: Tr.undo;
+        clicked => { Ui.undo(); }
+    }
+}
+
+export component Gallery inherits Rectangle {
+    background: Theme.mat;
+    clip: true;
+
+    property <int> count: Ui.photos.length;
+    /// One photo across the whole list, to be read.
+    property <bool> reading: Ui.view == 3;
+    property <length> side: 14px;
+    property <length> header: 46px;
+    property <bool> narrow: self.width < 690px;
+    property <length> inner: self.width - 2 * root.side;
+    /// The room for the list.
+    property <length> high: max(1px, self.height - root.header);
+    property <length> around: Frame.caption + 2 * Frame.edge;
+    /// How high large photos are for their width.
+    property <float> ratio: Math.clamp(Ui.tallest, 0.6, 1.45);
+    property <int> columns: root.reading ? 1 : max(1, Ui.view == 2
+        // So many that the whole height is used and each photo can be seen as a whole.
+        ? Math.round(root.inner / ((root.high - root.around) / root.ratio + 2 * Frame.edge))
+        : Ui.view == 1 ? Math.round(root.inner / 196px) : Math.floor(root.inner / 130px));
+    property <length> card-width: root.dots(root.reading ? min(root.inner, 1000px) : root.inner / root.columns);
+    property <length> page: root.card-width - 2 * Frame.edge;
+    property <length> card-height: root.dots(Ui.view < 2 ? root.card-width * 1.22 + Frame.caption
+        : min(root.page * root.ratio + root.around, root.high));
+    property <int> rows: Math.ceil(root.count / root.columns);
+    property <length> total: root.reading ? root.top(root.count) : root.rows * root.card-height;
+    /// Where the keyboard is in the list.
+    property <int> at;
+
+    /// To whole dots of the screen, as pictures between them are not sharp.
+    pure function dots(at: length) -> length { Math.round(at / 1phx) * 1phx }
+
+    /// The place of a photo in the list.
+    pure function left(i: int) -> length {
+        root.dots(root.reading ? (root.width - root.card-width) / 2
+            : Tr.ar ? root.width - root.side - (Math.mod(i, root.columns) + 1) * root.card-width
+            : root.side + Math.mod(i, root.columns) * root.card-width)
+    }
+    pure function top(i: int) -> length {
+        root.dots(root.reading ? root.page * Ui.tops[i] + i * root.around : Math.floor(i / root.columns) * root.card-height)
+    }
+    pure function tall(i: int) -> length {
+        root.reading ? root.top(i + 1) - root.top(i) : root.card-height
+    }
+
+    /// The first photo of the row at this height, or of the nearest one.
+    function row-at(y: length) -> int {
+        root.reading ? Ui.page-at(y, root.page, root.around)
+            : Math.clamp(Math.floor(y / root.card-height), 0, max(0, root.rows - 1)) * root.columns
+    }
+    /// The photo at this place of the window, or the nearest one.
+    function photo-at(x: length, y: length) -> int {
+        let along = Tr.ar ? root.width - root.side - x : x - root.side;
+        let column = Math.clamp(Math.floor(along / root.card-width), 0, root.columns - 1);
+        min(root.row-at(y - list.content-y) + column, root.count - 1)
+    }
+    /// How far the list can be moved at most.
+    function within(y: length) -> length {
+        root.dots(Math.clamp(y, min(0px, root.high - root.total), 0px))
+    }
+    /// At least half of what could be seen of it is.
+    function sees(i: int) -> bool {
+        let y = root.top(i) + list.content-y;
+        min(y + root.tall(i), root.high) - max(y, 0px) >= min(root.tall(i), root.high) / 2
+    }
+    /// Moves the list no more than it takes to see a photo, or the beginning of a long one.
+    function reveal(i: int) {
+        let ends = root.high - root.top(i) - root.tall(i);
+        list.content-y = root.within(ends < -root.top(i) ? Math.clamp(list.content-y, ends, -root.top(i)) : -root.top(i));
+    }
+
+    /// Goes to a photo in the list.
+    public function show(index: int) {
+        keys.go(index);
+        keys.focus();
+    }
+
+    /// Shows the photos in another size. The one used last stays in sight, or else the first one there.
+    public function resize(view: int) {
+        let size = Math.clamp(view, 0, 3);
+        if (root.count > 0 && size != Ui.view) {
+            let first = root.row-at(-list.content-y);
+            root.at = root.sees(root.at) ? root.at : root.sees(first) ? first : min(first + root.columns, root.count - 1);
+            Ui.set-view(size);
+            let tall = root.tall(root.at);
+            list.content-y = root.within((tall < root.high ? (root.high - tall) / 2 : 0px) - root.top(root.at));
+        }
+    }
+    public function larger(by: int) { root.resize(Ui.view + by); }
+
+    /// Keys that move through the photos work from everywhere, unless somebody else needs them there.
+    public function wander(event: KeyEvent) -> EventResult {
+        let key = event.text;
+        if (root.count > 0 && (key == Key.UpArrow || key == Key.DownArrow || key == Key.LeftArrow || key == Key.RightArrow
+            || key == Key.PageUp || key == Key.PageDown || key == Key.Home || key == Key.End)) {
+            keys.focus();
+            return keys.key-pressed(event);
+        }
+        reject
+    }
+
+    // ---- The wheel
+
+    /// What it turned with Ctrl since the size changed, and where the mouse was then.
+    property <length> turned;
+    property <length> turned-x: -1px;
+    property <length> turned-y: -1px;
+    /// Where the list is going and since when, and how long it takes.
+    property <length> goal;
+    property <duration> since;
+    property <duration> ride: 0ms;
+
+    function glide(by: length) {
+        // Several notches add up while the list is on its way.
+        let now = animation-tick();
+        root.goal = root.within((now - root.since < 160ms ? root.goal : list.content-y) + by);
+        root.since = now;
+        root.ride = 160ms;
+        list.content-y = root.goal;
+        root.ride = 0ms;
+    }
+    function roll(by: length, control: bool, x: length, y: length) {
+        if (root.dragging) {
+            list.content-y = root.within(list.content-y + 2 * by);
+            root.aim();
+        } else if (!control) {
+            root.glide(2 * by);
+        } else {
+            root.turned += by;
+            if (Math.abs(root.turned / 1px) >= 60) {
+                let size = Math.clamp(Ui.view + (root.turned > 0px ? 1 : -1), 0, 3);
+                root.turned = 0px;
+                // What is under the mouse stays there, and is still meant if the mouse did not move since.
+                let same = x == root.turned-x && y == root.turned-y;
+                let i = same ? root.at : root.photo-at(x, y);
+                let part = (y - list.content-y - root.top(i)) / root.tall(i);
+                root.turned-x = x;
+                root.turned-y = y;
+                root.at = i;
+                Ui.set-view(size);
+                list.content-y = root.within(y - root.top(i) - part * root.tall(i));
+            }
+        }
+    }
+
+    // ---- Moving photos
+
+    /// The photo on which the mouse button went down, or -1, and where the mouse was then and is now.
+    property <int> held: -1;
+    property <length> from-x;
+    property <length> from-y;
+    property <length> mouse-x;
+    property <length> mouse-y;
+    property <bool> dragging;
+    /// It would go next to this photo, behind it or before it.
+    property <int> beside;
+    property <bool> behind;
+    property <int> target: root.beside + (root.behind ? 1 : 0);
+    /// Letting go here would move it.
+    property <bool> landing: root.dragging && root.mouse-x > 0px && root.mouse-x < root.width
+        && root.target != root.held && root.target != root.held + 1;
+    /// Near the ends the list moves on by itself, so much at a time.
+    property <length> drift: !root.dragging ? 0px
+        : root.mouse-y < 44px ? min(44px - root.mouse-y, 60px) * (root.reading ? 0.7 : 0.35)
+        : root.mouse-y > root.high - 44px ? -min(root.mouse-y - root.high + 44px, 60px) * (root.reading ? 0.7 : 0.35)
+        : 0px;
+
+    function aim() {
+        let i = root.photo-at(root.mouse-x, root.mouse-y);
+        let across = Tr.ar ? root.left(i) + root.card-width - root.mouse-x : root.mouse-x - root.left(i);
+        let down = root.mouse-y - list.content-y - root.top(i);
+        root.beside = i;
+        root.behind = down > root.tall(i) || (root.columns == 1 ? down > root.tall(i) / 2 : across > root.card-width / 2);
+    }
+    function pull(x: length, y: length) {
+        root.mouse-x = x;
+        root.mouse-y = y;
+        if (root.held >= 0 && !root.dragging && root.count > 1
+            && Math.abs((x - root.from-x) / 1px) + Math.abs((y - root.from-y) / 1px) > 8) {
+            root.dragging = true;
+            root.at = root.held;
+            // For the Escape key.
+            keys.focus();
+        }
+        if (root.dragging) {
+            root.aim();
+        }
+    }
+    function let-go() {
+        root.held = -1;
+        root.dragging = false;
+    }
+    function drop() {
+        let from = root.held;
+        let to = root.target;
+        let lands = root.landing;
+        root.let-go();
+        if (lands) {
+            root.move(from, to);
+        }
+    }
+    /// Puts a photo before the one at `to`. The keyboard goes with it.
+    function move(from: int, to: int) {
+        Ui.shift(Ui.photos[from].id, to);
+        root.at = to > from ? to - 1 : to;
+    }
+    /// Moves a photo by so many places.
+    function step(from: int, by: int) {
+        let to = Math.clamp(from + by, 0, root.count - 1);
+        if (to != from) {
+            let y = root.top(from) + list.content-y;
+            root.move(from, to > from ? to + 1 : to);
+            if (root.columns == 1) {
+                // It stays under the mouse, and the others pass by.
+                list.content-y = root.within(y - root.top(to));
+            }
+            root.reveal(to);
+        }
+    }
+    changed count => { root.let-go(); }
+
+    Timer {
+        interval: 16ms;
+        running: root.drift != 0px;
+        triggered => {
+            list.content-y = root.within(list.content-y + root.drift);
+            root.aim();
+        }
+    }
+
+    // ---- What is there to see
+
+    /// Tells which photos are on the screen, and one row more at both ends.
+    function look() {
+        if (root.count > 0) {
+            let first = root.row-at(-list.content-y) - root.columns;
+            let last = root.row-at(root.high - list.content-y - 1px) + 2 * root.columns - 1;
+            Ui.seen(max(first, 0), last, root.page, root.reading ? 4 * root.page : root.card-height - root.around);
+        }
+    }
+    changed total => {
+        list.content-y = root.within(list.content-y);
+        root.look();
+    }
+    changed page => { root.look(); }
+    changed card-height => { root.look(); }
+    changed high => { root.look(); }
+
+    if root.count == 0: Empty { }
+
+    if root.count > 0: Rectangle {
+        y: 0px;
+        height: root.header;
+        Row {
+            padding-left: root.side + Frame.edge;
+            padding-right: root.side + Frame.edge;
+            spacing: 10px;
+            Check {
+                label: Tr.choose-all;
+                on: Ui.chosen > 0 && Ui.range == "";
+                toggled(on) => { Ui.tick-all(on); }
+            }
+            Label {
+                text: Tr.photos(Tr.ar, root.count);
+                font-size: 14px;
+                font-weight: 600;
+                horizontal-stretch: 0;
+            }
+            Label {
+                text: Ui.waiting > 0 ? Tr.preparing(Tr.ar, root.count - Ui.waiting, root.count) : "";
+                color: Theme.soft;
+                horizontal-stretch: 1;
+                min-width: 0px;
+            }
+            if Ui.removed > 0 || Ui.moved: Undo {
+                brief: root.narrow;
+                horizontal-stretch: 0;
+            }
+            Menu {
+                text: root.narrow ? "" : Tr.sort;
+                icon: @image-url("icons/sort.svg");
+                kind: Kind.quiet;
+                hint: Tr.sort-hint;
+                enabled: root.count > 1;
+                options: Tr.sorts;
+                picked(i) => { Ui.sort(i); }
+            }
+            Segments {
+                label: Tr.view;
+                options: Tr.views;
+                icons: [@image-url("icons/view-small.svg"), @image-url("icons/view-medium.svg"), @image-url("icons/view-large.svg"), @image-url("icons/view-read.svg")];
+                hints: Tr.view-hints;
+                more: Tr.view-how;
+                current: Ui.view;
+                chosen(i) => { root.resize(i); }
+            }
+            Button {
+                text: Tr.remove-all;
+                kind: Kind.quiet;
+                clicked => { Ui.remove-all(); }
+            }
+        }
+    }
+    // The whole list was removed: the way back stays.
+    if root.count == 0 && Ui.removed > 0: Rectangle {
+        y: 0px;
+        height: root.header;
+        Row {
+            alignment: LayoutAlignment.center;
+            Undo { }
+        }
+    }
+
+    keys := FocusScope {
+        y: root.header;
+        height: root.high;
+        enabled: root.count > 0;
+        focus-on-click: false;
+        function go(to: int) {
+            root.at = Math.clamp(to, 0, root.count - 1);
+            root.reveal(root.at);
+        }
+        /// Moves the list by a part of its height, and the keyboard to the photo in the middle.
+        function leaf(part: float) {
+            root.glide(-part * root.high);
+            root.at = root.row-at(root.high / 2 - root.goal);
+        }
+        key-pressed(event) => {
+            let photo = Ui.photos[root.at];
+            let ahead = Tr.ar ? -1 : 1;
+            let aside = event.text == Key.RightArrow ? ahead : event.text == Key.LeftArrow ? -ahead : 0;
+            let down = event.text == Key.DownArrow ? 1 : event.text == Key.UpArrow ? -1 : 0;
+            let page = event.text == Key.PageDown ? 1 : event.text == Key.PageUp ? -1 : 0;
+            let end = event.text == Key.Home ? -root.count : event.text == Key.End ? root.count : 0;
+            if (root.dragging) {
+                if (event.text == Key.Escape) {
+                    root.let-go();
+                }
+            } else if (event.modifiers.control && aside + down + end != 0) {
+                root.step(root.at, aside + down * root.columns + end);
+            } else if (root.reading && down + page != 0) {
+                self.leaf(down * 0.2 + page * 0.9);
+            } else if (aside + down + page + end != 0) {
+                self.go(root.at + aside + (down + page * max(1, Math.floor(root.high / root.card-height))) * root.columns + end);
+            } else if (event.text == " ") {
+                Ui.tick(photo.id, !photo.on);
+            } else if (event.text == Key.Return && photo.status != Status.waiting && photo.status != Status.broken) {
+                Ui.edit(photo.id);
+            } else if (event.text == "r" || event.text == "R" || event.text == "ق") {
+                Ui.turn(photo.id);
+            } else if (event.text == Key.Delete) {
+                Ui.remove(photo.id);
+                self.go(root.at);
+            } else {
+                return reject;
+            }
+            accept
+        }
+
+        list := Flickable {
+            mouse-drag-pan-enabled: false;
+            visible: root.count > 0;
+            content-width: self.width;
+            content-height: root.total;
+            animate content-y {
+                duration: root.ride;
+                easing: ease-out;
+            }
+            changed content-y => { root.look(); }
+
+            // Behind the photos, for the wheel.
+            TouchArea {
+                width: root.width;
+                height: max(root.total, root.high);
+                scroll-event(event) => {
+                    root.roll(event.delta-y, event.modifiers.control, self.mouse-x, self.mouse-y + list.content-y);
+                    accept
+                }
+            }
+            for photo[i] in Ui.photos: slot := Rectangle {
+                x: root.left(i);
+                y: root.top(i);
+                width: root.card-width;
+                height: root.tall(i);
+                property <length> from: -list.content-y - self.y;
+                // The one that is held stays, as the mouse belongs to it.
+                if i == root.held || (slot.from < slot.height + 200px && slot.from + root.high > -200px): Card {
+                    width: 100%;
+                    height: 100%;
+                    photo: photo;
+                    number: i + 1;
+                    count: root.count;
+                    current: keys.has-focus && i == root.at;
+                    held: i == root.held;
+                    dragging: root.dragging;
+                    single: root.columns == 1;
+                    large: Ui.view >= 2;
+                    long: root.reading;
+                    from: slot.from;
+                    to: slot.from + root.high;
+                    grasped(x, y) => {
+                        root.held = i;
+                        root.from-x = x - keys.absolute-position.x;
+                        root.from-y = y - keys.absolute-position.y;
+                    }
+                    pulled(x, y) => { root.pull(x - keys.absolute-position.x, y - keys.absolute-position.y); }
+                    dropped => { root.drop(); }
+                    dismissed => { root.let-go(); }
+                    rolled(by, control, x, y) => { root.roll(by, control, x - keys.absolute-position.x, y - keys.absolute-position.y); }
+                    stepped(by) => { root.step(i, by); }
+                }
+            }
+            // Where the photo would go.
+            if root.landing: Rectangle {
+                property <length> thick: 4px;
+                property <bool> flat: root.columns == 1;
+                property <length> card-x: root.left(root.beside);
+                property <length> card-y: root.top(root.beside);
+                x: self.flat ? self.card-x + Frame.edge
+                    : self.card-x + (root.behind != Tr.ar ? root.card-width : 0px) - self.thick / 2;
+                y: self.flat ? max(0px, self.card-y + (root.behind ? root.tall(root.beside) : 0px) - self.thick / 2) : self.card-y + Frame.edge;
+                width: self.flat ? root.page : self.thick;
+                height: self.flat ? self.thick : root.card-height - root.around;
+                border-radius: self.thick / 2;
+                background: Theme.accent;
+            }
+        }
+        Bar {
+            offset <=> list.content-y;
+            content: root.total;
+            page: root.high;
+        }
+        // The photo that goes along with the mouse.
+        if root.dragging: Rectangle {
+            property <image> picture: Ui.photos[root.held].picture;
+            property <float> shape: self.picture.width > 0 ? self.picture.width / self.picture.height : 0.707;
+            x: root.mouse-x - self.width / 2;
+            y: root.mouse-y - 24px;
+            width: min(120px, 150px * self.shape);
+            height: self.width / self.shape;
+            background: white;
+            opacity: 0.88;
+            drop-shadow-blur: 16px;
+            drop-shadow-offset-y: 5px;
+            drop-shadow-color: #00000066;
+            Image {
+                width: 100%;
+                height: 100%;
+                source: parent.picture;
+                image-fit: fill;
+                accessible-role: none;
+            }
+        }
+    }
+
+    if Ui.dropping && root.count > 0: Rectangle {
+        background: Theme.mat.with-alpha(0.9);
+        Empty { }
+    }
+}

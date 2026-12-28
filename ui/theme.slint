@@ -1,0 +1,22 @@
+import { Palette } from "std-widgets.slint";
+
+/// The colours of a cutting mat with white sheets lying on it.
+export global Theme {
+    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    /// Below the photos.
+    out property <color> mat: dark ? #15231d : #d5dfd9;
+    /// Below the controls.
+    out property <color> surface: dark ? #1f2d27 : #f7faf8;
+    out property <color> control: dark ? #2b3c34 : #ffffff;
+    out property <color> hover: dark ? #2b3c34 : #e8efeb;
+    out property <color> line: dark ? #3c5047 : #c5d1ca;
+    out property <color> ink: dark ? #eaf2ee : #14231c;
+    out property <color> soft: dark ? #a9bbb2 : #4e6157;
+    out property <color> accent: dark ? #57d0a5 : #0a6a4f;
+    out property <color> pressed: dark ? #46b48d : #085540;
+    out property <color> on-accent: dark ? #05251a : #ffffff;
+    /// Behind what is chosen.
+    out property <color> tint: dark ? #24493c : #d0e8dd;
+    out property <color> warn: dark ? #f3b851 : #8a4f00;
+    out property <color> bad: dark ? #ff9c91 : #b3261e;
+}

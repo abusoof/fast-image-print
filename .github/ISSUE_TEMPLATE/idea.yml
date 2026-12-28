@@ -1,0 +1,15 @@
+name: Suggest an idea · اقترح إضافة
+description: Something you wish the program could do · شيء تتمنى أن يفعله البرنامج
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What should the program do? · ماذا تريد أن يفعل البرنامج؟
+      description: English or Arabic, in your own words. · بالعربية أو الإنجليزية، وبكلامك العادي.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you do it today? · كيف تفعل ذلك الآن؟

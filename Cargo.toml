@@ -1,0 +1,127 @@
+[package]
+name = "fast-image-print"
+version = "0.1.1"
+edition = "2024"
+description = "Crop, clean up and print photos of paper as fast as possible, or save them as pictures or PDF"
+license = "MIT"
+repository = "https://github.com/abusoof/fast-image-print"
+readme = "README.md"
+keywords = ["print", "document", "crop", "pdf", "windows"]
+categories = ["multimedia::images"]
+publish = false
+
+[features]
+default = ["ui"]
+# Off, the imaging and printing core builds and tests without the GUI toolkit.
+ui = ["dep:slint", "dep:slint-build", "dep:embed-resource"]
+# For `examples/drive.rs`, which operates the window without a person.
+drive = ["ui", "dep:i-slint-backend-testing"]
+
+[lib]
+name = "fast_image_print"
+
+[[bin]]
+name = "fast-image-print"
+path = "src/main.rs"
+required-features = ["ui"]
+
+[[example]]
+name = "drive"
+required-features = ["drive"]
+
+[dependencies]
+i-slint-backend-testing = { version = "=1.19.1", optional = true, features = ["renderer-software"] }
+slint = { version = "1.19.1", optional = true, default-features = false, features = [
+    "std",
+    "compat-1-2",
+    "backend-winit",
+    "renderer-femtovg",
+    "renderer-software",
+    "accessibility",
+    "raw-window-handle-06",
+    "unstable-winit-030",
+] }
+rayon = "1.12"
+image = { version = "0.25.10", default-features = false, features = [
+    "bmp",
+    "gif",
+    "jpeg",
+    "png",
+    "webp",
+] }
+zune-core = "0.5"
+zune-jpeg = "0.5"
+# Runs the corner detection model in assets/docaligner.
+rten = { version = "0.28", default-features = false, features = ["onnx_format"] }
+rten-tensor = "0.28"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dependencies.windows]
+version = "0.62.2"
+features = [
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_Imaging",
+    "Win32_Graphics_Printing",
+    "Win32_Storage_Xps",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_DataExchange",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_WindowsAndMessaging",
+]
+
+# The tests read printed PDF files back with what Windows brings along.
+[dev-dependencies.windows]
+version = "0.62.2"
+features = [
+    "Data_Pdf",
+    "Foundation",
+    "Storage",
+    "Storage_Streams",
+    "Win32_Security",
+    "Win32_System_ApplicationInstallationAndServicing",
+    "Win32_System_ProcessStatus",
+    "Win32_System_StationsAndDesktops",
+    "Win32_System_SystemServices",
+    "Win32_System_WindowsProgramming",
+]
+
+[build-dependencies]
+slint-build = { version = "1.19.1", optional = true }
+embed-resource = { version = "3", optional = true }
+
+# Pixel loops are unusable without optimisation, so tests and debug runs get it too.
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+
+[profile.dev.package]
+fast-image-print.opt-level = 3
+image.opt-level = 3
+png.opt-level = 3
+zune-jpeg.opt-level = 3
+rayon-core.opt-level = 3
+rten.opt-level = 3
+rten-gemm.opt-level = 3
+rten-simd.opt-level = 3
+rten-tensor.opt-level = 3
+rten-vecmath.opt-level = 3
+rten-base.opt-level = 3
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = true

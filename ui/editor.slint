@@ -1,0 +1,529 @@
+import { Theme } from "theme.slint";
+import { Tr } from "strings.slint";
+import { Editor, Spot, Tool, Ui } from "state.slint";
+import { Bar, Button, Kind, Label, Ring, Row, Slider } from "widgets.slint";
+
+/// A point by which the outline is pulled.
+component Handle inherits Rectangle {
+    in property <Spot> spot;
+    in property <int> index;
+    /// The picture it lies on.
+    in property <length> across;
+    in property <length> down;
+    out property <bool> held: touch.pressed || scope.has-focus;
+    property <bool> corner: root.index < 4;
+    property <length> size: root.corner ? 18px : 12px;
+
+    function pull(dx: length, dy: length) {
+        Editor.pull(root.index, root.spot.x + dx / root.across, root.spot.y + dy / root.down);
+    }
+
+    x: root.across * root.spot.x;
+    y: root.down * root.spot.y;
+    width: 0px;
+    height: 0px;
+    accessible-role: slider;
+    accessible-label: root.corner ? Tr.corner + " " + (root.index + 1) : Tr.edge + " " + (root.index - 3);
+    accessible-value: Math.round(root.spot.x * 100) + ", " + Math.round(root.spot.y * 100);
+
+    Rectangle {
+        x: -self.width / 2;
+        y: -self.height / 2;
+        width: root.size;
+        height: root.size;
+        border-radius: root.size / 2;
+        border-width: 2.5px;
+        border-color: white;
+        // Nothing hides the corner while it is being moved.
+        background: root.held ? transparent : touch.has-hover ? Theme.pressed : #0a6a4f;
+        drop-shadow-blur: 4px;
+        drop-shadow-color: root.held ? transparent : #00000080;
+    }
+    if scope.has-focus: Rectangle {
+        x: -self.width / 2;
+        y: -self.height / 2;
+        width: root.size;
+        height: root.size;
+        Ring { radius: root.size; }
+    }
+    touch := TouchArea {
+        x: -self.width / 2;
+        y: -self.height / 2;
+        width: root.corner ? 38px : 28px;
+        height: self.width;
+        mouse-cursor: self.pressed ? MouseCursor.none : MouseCursor.move;
+        moved => {
+            if (self.pressed) {
+                root.pull(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y);
+            }
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            let step = event.modifiers.shift ? 10px : 1px;
+            if (event.text == Key.LeftArrow) {
+                root.pull(-step, 0px);
+            } else if (event.text == Key.RightArrow) {
+                root.pull(step, 0px);
+            } else if (event.text == Key.UpArrow) {
+                root.pull(0px, -step);
+            } else if (event.text == Key.DownArrow) {
+                root.pull(0px, step);
+            } else {
+                return reject;
+            }
+            accept
+        }
+    }
+}
+
+/// A picture as large as its room allows, with a word about it underneath.
+component Frame inherits Rectangle {
+    in property <image> picture;
+    in property <string> caption;
+    out property <length> room-width: self.width - 2 * root.edge;
+    out property <length> room-height: self.height - 2 * root.edge - 22px;
+    property <length> edge: 28px;
+    property <float> shape: max(0.01, root.picture.width / max(1, root.picture.height));
+    out property <length> across: min(root.room-width, root.room-height * root.shape);
+    out property <length> down: root.across / root.shape;
+    out property <length> left: (self.width - root.across) / 2;
+    out property <length> top: root.edge + (root.room-height - root.down) / 2;
+
+    Rectangle {
+        x: root.left;
+        y: root.top;
+        width: root.across;
+        height: root.down;
+        visible: root.picture.width > 0;
+        background: white;
+        drop-shadow-blur: 8px;
+        drop-shadow-offset-y: 2px;
+        drop-shadow-color: #0000003a;
+        Image {
+            width: 100%;
+            height: 100%;
+            source: root.picture;
+            image-fit: fill;
+            accessible-role: image;
+            accessible-label: root.caption;
+        }
+    }
+    @children
+    Text {
+        y: root.height - 38px;
+        width: 100%;
+        text: root.caption;
+        color: Theme.soft;
+        font-size: 12px;
+        horizontal-alignment: center;
+    }
+}
+
+/// The photo with the outline of the sheet, which can be pulled into place.
+component Table inherits Frame {
+    property <bool> open: Ui.mode != 2 && Editor.photo.width > 0;
+    /// The handle somebody is moving.
+    property <int> held: h0.held ? 0 : h1.held ? 1 : h2.held ? 2 : h3.held ? 3 : h4.held ? 4 : h5.held ? 5 : h6.held ? 6 : h7.held ? 7 : -1;
+    property <Spot> at: Editor.handles[max(0, root.held)];
+    property <float> zoom: 3;
+    property <length> glass: 148px;
+
+    picture: Editor.photo;
+    caption: Tr.photo;
+
+    Rectangle {
+        x: root.left;
+        y: root.top;
+        width: root.across;
+        height: root.down;
+        visible: root.open;
+        Path {
+            width: 100%;
+            height: 100%;
+            viewbox-width: 1000;
+            viewbox-height: Editor.tall;
+            commands: Editor.outside;
+            fill: #0a120ea6;
+            fill-rule: evenodd;
+        }
+        Path {
+            width: 100%;
+            height: 100%;
+            viewbox-width: 1000;
+            viewbox-height: Editor.tall;
+            commands: Editor.outline;
+            stroke: #2fd39d;
+            stroke-width: 1.5px;
+            stroke-line-join: round;
+        }
+        h4 := Handle { index: 4; spot: Editor.handles[4]; across: root.across; down: root.down; }
+        h5 := Handle { index: 5; spot: Editor.handles[5]; across: root.across; down: root.down; }
+        h6 := Handle { index: 6; spot: Editor.handles[6]; across: root.across; down: root.down; }
+        h7 := Handle { index: 7; spot: Editor.handles[7]; across: root.across; down: root.down; }
+        h0 := Handle { index: 0; spot: Editor.handles[0]; across: root.across; down: root.down; }
+        h1 := Handle { index: 1; spot: Editor.handles[1]; across: root.across; down: root.down; }
+        h2 := Handle { index: 2; spot: Editor.handles[2]; across: root.across; down: root.down; }
+        h3 := Handle { index: 3; spot: Editor.handles[3]; across: root.across; down: root.down; }
+
+        // A magnifying glass, on the side towards the middle of the photo.
+        if root.held >= 0 && root.held < 4: Rectangle {
+            property <length> px: root.across * root.at.x;
+            property <length> py: root.down * root.at.y;
+            x: root.at.x < 0.5 ? self.px + 26px : self.px - 26px - self.width;
+            y: root.at.y < 0.5 ? self.py + 26px : self.py - 26px - self.height;
+            width: root.glass;
+            height: root.glass;
+            border-radius: 8px;
+            border-width: 2px;
+            border-color: white;
+            background: #0a120e;
+            drop-shadow-blur: 12px;
+            drop-shadow-color: #00000070;
+            Rectangle {
+                x: 2px;
+                y: 2px;
+                width: root.glass - 4px;
+                height: root.glass - 4px;
+                border-radius: 6px;
+                clip: true;
+                Rectangle {
+                    width: root.across * root.zoom;
+                    height: root.down * root.zoom;
+                    x: parent.width / 2 - self.width * root.at.x;
+                    y: parent.height / 2 - self.height * root.at.y;
+                    Image {
+                        width: 100%;
+                        height: 100%;
+                        source: Editor.sharp;
+                        image-fit: fill;
+                    }
+                    Path {
+                        width: 100%;
+                        height: 100%;
+                        viewbox-width: 1000;
+                        viewbox-height: Editor.tall;
+                        commands: Editor.outline;
+                        stroke: #2fd39d;
+                        stroke-width: 1.5px;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// One of a few looks.
+component Choice inherits Rectangle {
+    in property <string> text;
+    in property <int> index;
+    in property <bool> enabled;
+    property <bool> on: Editor.look == root.index;
+
+    accessible-role: radio-button;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { Editor.set(Tool.look, root.index); }
+    min-height: 34px;
+    max-height: 34px;
+    // All equally wide, whatever they say.
+    preferred-width: 0px;
+    horizontal-stretch: 1;
+    border-radius: 6px;
+    border-width: root.on ? 2px : 1px;
+    border-color: root.on ? Theme.accent : Theme.line;
+    background: root.on ? Theme.tint : touch.has-hover ? Theme.hover : Theme.control;
+    opacity: root.enabled ? 1 : 0.45;
+    forward-focus: scope;
+    Text {
+        text: root.text;
+        color: Theme.ink;
+        font-weight: root.on ? 600 : 400;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { Editor.set(Tool.look, root.index); }
+    }
+    scope := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) {
+                Editor.set(Tool.look, root.index);
+                return accept;
+            }
+            reject
+        }
+    }
+    if scope.has-focus: Ring { radius: 8px; }
+}
+
+component Tools inherits Rectangle {
+    background: Theme.surface;
+    property <bool> on: Ui.mode != 2;
+    property <length> side: 12px;
+
+    /// Takes what is suggested, as the button says, and goes to the next photo or, after the last one,
+    /// back to the list.
+    public function go-on() {
+        let next = Editor.has-next;
+        let more = Editor.suggestion;
+        if (more) {
+            Editor.apply();
+        }
+        if (next) {
+            Editor.go(1);
+        } else if (!more) {
+            Editor.close();
+        }
+    }
+
+    Rectangle {
+        x: Tr.ar ? parent.width - 1px : 0px;
+        width: 1px;
+        background: Theme.line;
+    }
+    scroll := Flickable {
+        y: 0px;
+        height: parent.height - foot.height;
+        mouse-drag-pan-enabled: false;
+        content-height: tools.preferred-height;
+        tools := VerticalLayout {
+            padding: root.side;
+            padding-left: 16px;
+            padding-right: 16px;
+            spacing: 8px;
+            alignment: start;
+            Row {
+                Button {
+                    text: Tr.find-sheet;
+                    enabled: root.on && Editor.sheet-found;
+                    preferred-width: 0px;
+                    horizontal-stretch: 1;
+                    clicked => { Editor.find-sheet(); }
+                }
+                Button {
+                    text: Tr.whole-photo;
+                    enabled: root.on && Editor.cropped;
+                    preferred-width: 0px;
+                    horizontal-stretch: 1;
+                    clicked => { Editor.whole-photo(); }
+                }
+            }
+            Button {
+                text: Tr.turn;
+                icon: @image-url("icons/turn.svg");
+                enabled: root.on;
+                clicked => { Editor.turn(); }
+            }
+            Rectangle { height: 6px; }
+            Label {
+                text: Tr.look;
+                color: Theme.soft;
+            }
+            Row {
+                Choice { index: 0; text: Tr.looks[0]; enabled: root.on; }
+                Choice { index: 1; text: Tr.looks[1]; enabled: root.on; }
+            }
+            Row {
+                Choice { index: 2; text: Tr.looks[2]; enabled: root.on; }
+                Choice { index: 3; text: Tr.looks[3]; enabled: root.on; }
+            }
+            Rectangle { height: 2px; }
+            Slider {
+                label: Tr.shadow;
+                value: Editor.shadow;
+                enabled: root.on;
+                moved(value) => { Editor.set(Tool.shadow, value); }
+            }
+            Slider {
+                label: Tr.brightness;
+                value: Editor.brightness;
+                least: -1;
+                enabled: root.on;
+                moved(value) => { Editor.set(Tool.brightness, value); }
+            }
+            Slider {
+                label: Tr.contrast;
+                value: Editor.contrast;
+                least: -1;
+                enabled: root.on;
+                moved(value) => { Editor.set(Tool.contrast, value); }
+            }
+            Button {
+                text: Tr.use-for-all;
+                enabled: root.on;
+                clicked => { Editor.use-for-all(); }
+            }
+            if Editor.used-for-all: Label {
+                text: Tr.used-for-all;
+                font-size: 12px;
+            }
+        }
+    }
+    Bar {
+        y: 0px;
+        height: scroll.height;
+        offset <=> scroll.content-y;
+        content: scroll.content-height;
+        page: scroll.height;
+    }
+
+    foot := Rectangle {
+        y: parent.height - self.height;
+        height: ending.preferred-height;
+        Rectangle {
+            y: 0px;
+            height: 1px;
+            background: Theme.line;
+        }
+        ending := VerticalLayout {
+            padding: root.side;
+            spacing: 10px;
+            alignment: end;
+            if !root.on || Editor.suggestion: Label {
+                text: root.on ? Tr.suggestion : Tr.edits-off;
+                color: Theme.warn;
+                font-size: 12px;
+                wrap: word-wrap;
+                overflow: clip;
+            }
+            // From photo to photo, always in the same place.
+            Row {
+                Button {
+                    tall: 44px;
+                    font-size: 14px;
+                    text: Tr.previous;
+                    icon: Tr.ar ? @image-url("icons/right.svg") : @image-url("icons/left.svg");
+                    enabled: Editor.has-previous;
+                    clicked => { Editor.go(-1); }
+                }
+                Button {
+                    tall: 44px;
+                    horizontal-stretch: 1;
+                    kind: Kind.primary;
+                    font-size: 14px;
+                    text: Editor.has-next ? (Editor.suggestion ? Tr.apply-next : Tr.next) : Editor.suggestion ? Tr.apply : Tr.all-photos;
+                    after: !Editor.has-next ? @image-url("") : Tr.ar ? @image-url("icons/left.svg") : @image-url("icons/right.svg");
+                    clicked => { root.go-on(); }
+                }
+            }
+            Row {
+                Button {
+                    text: Tr.apply;
+                    enabled: Editor.suggestion;
+                    preferred-width: 0px;
+                    horizontal-stretch: 1;
+                    clicked => { Editor.apply(); }
+                }
+                Button {
+                    text: Tr.reset;
+                    enabled: Editor.edited && root.on;
+                    preferred-width: 0px;
+                    horizontal-stretch: 1;
+                    clicked => { Editor.reset(); }
+                }
+            }
+        }
+    }
+}
+
+export component EditorView inherits Rectangle {
+    in property <length> tools-width;
+    property <length> header: 54px;
+    property <length> pictures: self.width - root.tools-width;
+    property <length> larger: Math.round(root.pictures / 1px * 0.56) * 1px;
+
+    background: Theme.mat;
+    // Nothing behind this gets a click.
+    TouchArea { }
+
+    keys := FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                Editor.close();
+            } else if (event.text == Key.PageDown && Editor.has-next) {
+                Editor.go(1);
+            } else if (event.text == Key.PageUp && Editor.has-previous) {
+                Editor.go(-1);
+            } else if (event.text == Key.Return) {
+                tools.go-on();
+            } else {
+                return reject;
+            }
+            accept
+        }
+
+        Rectangle {
+            y: 0px;
+            height: root.header;
+            background: Theme.surface;
+            Row {
+                padding-left: 14px;
+                padding-right: 14px;
+                Button {
+                    text: Tr.all-photos;
+                    icon: Tr.ar ? @image-url("icons/right.svg") : @image-url("icons/left.svg");
+                    clicked => { Editor.close(); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            Row {
+                x: (parent.width - self.width) / 2;
+                width: min(self.preferred-width, parent.width - 300px);
+                Text {
+                    text: Editor.number + " / " + Ui.photos.length;
+                    color: Theme.soft;
+                    horizontal-stretch: 0;
+                }
+                Text {
+                    text: Editor.name != "" ? Editor.name : Tr.pasted;
+                    color: Theme.ink;
+                    font-weight: 600;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.line;
+            }
+        }
+
+        photo := Table {
+            x: Tr.ar ? root.width - self.width : 0px;
+            y: root.header;
+            width: root.larger;
+            height: root.height - root.header;
+        }
+        result := Frame {
+            x: Tr.ar ? root.tools-width : root.larger;
+            y: root.header;
+            width: root.pictures - root.larger;
+            height: root.height - root.header;
+            picture: Editor.result;
+            caption: Tr.result;
+        }
+        tools := Tools {
+            x: Tr.ar ? 0px : root.width - self.width;
+            y: root.header;
+            width: root.tools-width;
+            height: root.height - root.header;
+        }
+    }
+
+    function measure() { Editor.resized(photo.room-width, result.room-width, photo.room-height); }
+    init => {
+        self.measure();
+        keys.focus();
+    }
+    changed width => { self.measure(); }
+    changed height => { self.measure(); }
+}
