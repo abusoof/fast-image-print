@@ -85,9 +85,9 @@ fn text(field: HWND) -> String {
     String::from_utf16_lossy(&text[..length.0 as usize])
 }
 
-/// How long a name must stay before the button is pressed. A slow window writes its suggestion over
-/// what was typed too early.
-const SETTLED: Duration = Duration::from_millis(700);
+/// How long a window has to be quiet before something is typed or pressed. One that is still being
+/// built already shows its field, but forgets what is typed there.
+const SETTLED: Duration = Duration::from_secs(1);
 
 unsafe extern "system" fn owner(window: HWND, message: u32, a: WPARAM, b: LPARAM) -> LRESULT {
     unsafe { DefWindowProcW(window, message, a, b) }
@@ -117,8 +117,8 @@ unsafe fn work<R: Send + 'static>(folder: PathBuf, typed: Option<String>, choose
             plain_windows(&folder);
             choose(owner)
         });
-        let (start, mut before, mut pressed) = (Instant::now(), None, None::<Instant>);
-        let mut written = start;
+        let (start, mut before, mut pressed) = (Instant::now(), None, false);
+        let (mut shown, mut since) = (None, start);
         while !choosing.is_finished() {
             assert!(start.elapsed() < Duration::from_secs(15), "the window is still open, or never came: {:?}", dialog(desktop));
             let mut message = MSG::default();
@@ -127,22 +127,21 @@ unsafe fn work<R: Send + 'static>(folder: PathBuf, typed: Option<String>, choose
             }
             if let Some(dialog) = dialog(desktop)
                 && let Some(field) = field(dialog)
-                && pressed.is_none_or(|p| p.elapsed() > Duration::from_secs(1))
             {
-                assert!(!IsWindowEnabled(window).as_bool(), "the window of the program waits meanwhile");
-                let there = text(field);
-                if pressed.is_none() && typed.as_ref() != Some(&there) {
-                    before = Some(there);
-                    if let Some(typed) = &typed {
+                let there = Some(text(field));
+                if there != shown {
+                    (shown, since) = (there, Instant::now());
+                } else if since.elapsed() > SETTLED {
+                    assert!(!IsWindowEnabled(window).as_bool(), "the window of the program waits meanwhile");
+                    before = before.or(shown.clone());
+                    if let Some(typed) = typed.as_ref().filter(|typed| !pressed && shown.as_ref() != Some(*typed)) {
                         SendMessageW(field, WM_SETTEXT, None, Some(LPARAM(HSTRING::from(typed).as_ptr() as isize)));
+                    } else {
+                        // A folder that was typed is only opened by the first press, and chosen by the second.
+                        let button = if typed.is_some() { IDOK } else { IDCANCEL };
+                        PostMessageW(Some(dialog), WM_COMMAND, WPARAM(button.0 as usize), LPARAM(0)).unwrap();
+                        (pressed, since) = (true, Instant::now());
                     }
-                    written = Instant::now();
-                }
-                // A folder that was typed is only opened by the first press, and chosen by the second.
-                if typed.is_none() || pressed.is_some() || written.elapsed() > SETTLED {
-                    let button = if typed.is_some() { IDOK } else { IDCANCEL };
-                    PostMessageW(Some(dialog), WM_COMMAND, WPARAM(button.0 as usize), LPARAM(0)).unwrap();
-                    pressed = Some(Instant::now());
                 }
             }
             std::thread::sleep(Duration::from_millis(5));
